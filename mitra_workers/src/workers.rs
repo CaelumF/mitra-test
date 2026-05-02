@@ -31,6 +31,7 @@ pub enum PeriodicTask {
     MoneroRecurrentPaymentMonitor,
     MoneroLightPaymentMonitor,
     MoneroLightNonInteractivePaymentMonitor,
+    CoralOutreachQueueExecutor,
 }
 
 impl PeriodicTask {
@@ -56,6 +57,7 @@ impl PeriodicTask {
             Self::MoneroRecurrentPaymentMonitor => 600,
             Self::MoneroLightPaymentMonitor => 30,
             Self::MoneroLightNonInteractivePaymentMonitor => 600,
+            Self::CoralOutreachQueueExecutor => 10,
         }
     }
 
@@ -145,6 +147,9 @@ pub async fn run_worker(
                 PeriodicTask::MoneroLightNonInteractivePaymentMonitor => {
                     monero_light_non_interactive_payment_monitor(&config, &db_pool).await
                 },
+                PeriodicTask::CoralOutreachQueueExecutor => {
+                    coral_outreach_queue_executor(&config, &db_pool).await
+                },
             };
             task_result.unwrap_or_else(|err| {
                 log::error!("{:?}: {}", task, err);
@@ -192,6 +197,7 @@ fn start_main_worker(
             tasks.push(PeriodicTask::MoneroLightPaymentMonitor);
             tasks.push(PeriodicTask::MoneroLightNonInteractivePaymentMonitor);
         };
+        tasks.push(PeriodicTask::CoralOutreachQueueExecutor);
         run_worker(config, db_pool, tasks).await;
     });
 }

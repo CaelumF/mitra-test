@@ -15,6 +15,7 @@ pub enum JobType {
     MediaCleanup,
     DataImport,
     Fetcher,
+    CoralOutreach,
 }
 
 impl From<JobType> for i16 {
@@ -25,6 +26,7 @@ impl From<JobType> for i16 {
             JobType::MediaCleanup => 3,
             JobType::DataImport => 4,
             JobType::Fetcher => 5,
+            JobType::CoralOutreach => 6,
         }
     }
 }
@@ -39,6 +41,7 @@ impl TryFrom<i16> for JobType {
             3 => Self::MediaCleanup,
             4 => Self::DataImport,
             5 => Self::Fetcher,
+            6 => Self::CoralOutreach,
             _ => return Err(DatabaseTypeError),
         };
         Ok(job_type)

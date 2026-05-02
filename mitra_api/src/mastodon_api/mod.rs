@@ -22,6 +22,7 @@ use serde_qs::{
 use crate::http::log_response_error;
 
 mod accounts;
+mod ads;
 mod admin;
 mod apps;
 mod bookmarks;
@@ -134,6 +135,7 @@ pub fn mastodon_api_scope(
         .app_data(multiquery_config)
         .wrap(create_error_handlers())
         .service(accounts::views::account_api_scope())
+        .service(ads::views::ads_api_scope())
         .service(admin::posts::views::admin_post_api_scope())
         .service(admin::accounts::views::admin_account_api_scope())
         .service(apps::views::application_api_scope())

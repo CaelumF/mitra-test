@@ -1,6 +1,7 @@
 mod authentication;
 mod blockchain;
 mod config;
+mod coral;
 mod environment;
 mod federation;
 mod instance;
@@ -17,6 +18,7 @@ pub use blockchain::{
     MoneroConfig,
     MoneroLightConfig,
 };
+pub use coral::CoralConfig;
 pub use config::Config;
 pub use environment::Environment;
 pub use instance::Instance;

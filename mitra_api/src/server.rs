@@ -28,6 +28,7 @@ use mitra_utils::files::set_file_permissions;
 
 use crate::activitypub::views as activitypub;
 use crate::atom::views::atom_scope;
+use crate::coral::coral_api_scope;
 use crate::http::{
     create_default_headers_middleware,
     json_error_handler,
@@ -127,6 +128,7 @@ pub async fn run_server(
             .app_data(web::Data::new(config.clone()))
             .app_data(web::Data::new(db_pool.clone()))
             .app_data(web::Data::clone(&app_state))
+            .service(coral_api_scope())
             .service(oauth_api_scope())
             .service(mastodon_api_scope(payload_size_limit))
             .service(metrics_api_scope(config.metrics.is_some()))

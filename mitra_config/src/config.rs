@@ -30,6 +30,7 @@ use super::metrics::Metrics;
 use super::registration::RegistrationConfig;
 use super::retention::RetentionConfig;
 use super::software::SoftwareMetadata;
+use super::coral::CoralConfig;
 
 fn default_log_level() -> LogLevel { LogLevel::Info }
 
@@ -116,6 +117,9 @@ pub struct Config {
     pub allowed_instances: Option<Vec<String>>,
 
     pub metrics: Option<Metrics>,
+
+    #[serde(default)]
+    pub coral: CoralConfig,
 
     // Blockchain integrations
     #[serde(default)]

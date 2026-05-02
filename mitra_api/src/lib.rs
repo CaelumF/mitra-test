@@ -1,5 +1,6 @@
 mod activitypub;
 mod atom;
+mod coral;
 mod errors;
 mod http;
 mod mastodon_api;

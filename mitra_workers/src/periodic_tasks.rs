@@ -1,3 +1,4 @@
+use uuid::Uuid;
 use std::time::Instant;
 
 use anyhow::Error;
@@ -6,6 +7,7 @@ use mitra_activitypub::queues::{
     process_queued_incoming_activities,
     process_queued_outgoing_activities,
 };
+use mitra_services::coral::create_coral_session;
 use mitra_adapters::{
     media::delete_orphaned_media,
     payments::common::check_open_remote_invoices,
@@ -358,5 +360,39 @@ pub async fn remote_invoice_monitor(
     db_pool: &DatabaseConnectionPool,
 ) -> Result<(), Error> {
     check_open_remote_invoices(db_pool).await?;
+    Ok(())
+}
+
+pub async fn coral_outreach_queue_executor(
+    config: &Config,
+    db_pool: &DatabaseConnectionPool,
+) -> Result<(), anyhow::Error> {
+    let db_client = &**get_database_client(db_pool).await?;
+    let jobs = get_job_batch(db_client, JobType::CoralOutreach, 10, 60).await?;
+    
+    for job in jobs {
+        let ad_owner_id = Uuid::parse_str(job.job_data["ad_owner_id"].as_str().unwrap_or("")).unwrap_or_default();
+        let post_author_id = Uuid::parse_str(job.job_data["post_author_id"].as_str().unwrap_or("")).unwrap_or_default();
+        let post_content = job.job_data["post_content"].as_str().unwrap_or("");
+        let ad_search_terms = job.job_data["ad_search_terms"].as_str().unwrap_or("");
+        let ad_outreach_instructions = job.job_data["ad_outreach_instructions"].as_str();
+        
+        match create_coral_session(
+            &config.coral,
+            ad_owner_id,
+            post_author_id,
+            post_content,
+            ad_search_terms,
+            ad_outreach_instructions,
+            &config.instance().uri_str(),
+        ).await {
+            Ok(_) => {
+                delete_job_from_queue(db_client, job.id).await?;
+            }
+            Err(e) => {
+                log::error!("Failed to create coral session for job {}: {}", job.id, e);
+            }
+        }
+    }
     Ok(())
 }

@@ -7,6 +7,11 @@ use crate::attachments::{
     queries::set_attachment_ipfs_cid,
     types::MediaAttachment,
 };
+use crate::background_jobs::{
+    queries::enqueue_job,
+    types::JobType,
+};
+use crate::ads::queries::search_ads;
 use crate::conversations::{
     queries::{
         create_conversation,
@@ -396,6 +401,21 @@ pub async fn create_post(
         db_emojis,
         vec![],
     )?;
+
+    // Search for matching ads
+    if let Ok(ads) = search_ads(&transaction, &post.content).await {
+        for ad in ads {
+            let job_data = serde_json::json!({
+                "ad_owner_id": ad.user_id,
+                "post_author_id": post.author.id,
+                "post_content": post.content,
+                "ad_search_terms": ad.search_terms,
+                "ad_outreach_instructions": ad.outreach_instructions,
+            });
+            let _ = enqueue_job(&transaction, JobType::CoralOutreach, &job_data, Utc::now()).await;
+        }
+    }
+
     transaction.commit().await?;
     Ok(post)
 }
@@ -2022,6 +2042,8 @@ mod tests {
             mute,
         },
         users::test_utils::create_test_user,
+        ads::types::{AdCreateData, AdUpdateData, AdStatus},
+        ads::queries::{create_ad, update_ad},
     };
     use super::*;
 
@@ -2892,5 +2914,41 @@ mod tests {
         ).await.unwrap();
         assert_eq!(results.len(), 1);
         assert_eq!(results[0].id, post_1.id);
+    }
+
+    #[tokio::test]
+    #[serial]
+    async fn test_ad_matching_on_post_creation() {
+        let db_client = &mut create_test_database().await;
+        let user = create_test_user(db_client, "ad_owner").await;
+
+        // Create an ad
+        let ad_data = AdCreateData {
+            search_terms: "rust programming language".to_string(),
+            qualifying_instructions: "check if they like rust".to_string(),
+            outreach_instructions: None,
+            auto_send: false,
+        };
+        let ad = create_ad(db_client, user.id, ad_data).await.unwrap();
+
+        // Launch the ad
+        let ad_update = AdUpdateData {
+            status: Some(AdStatus::Launched),
+            search_terms: None,
+            qualifying_instructions: None,
+            outreach_instructions: None,
+            auto_send: None,
+        };
+        update_ad(db_client, ad.id, ad_update).await.unwrap();
+
+        // Create a post that should match
+        let author = create_test_user(db_client, "post_author").await;
+        let post_data = PostCreateData {
+            content: "I am learning rust programming".to_string(),
+            ..Default::default()
+        };
+
+        // This will print to stdout.
+        let _post = create_post(db_client, author.id, post_data).await.unwrap();
     }
 }

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<module type="EMPTY_MODULE" version="4">
+  <component name="NewModuleRootManager">
+    <content url="file://$MODULE_DIR$">
+      <sourceFolder url="file://$MODULE_DIR$/apx_core/src" isTestSource="false" />
+      <sourceFolder url="file://$MODULE_DIR$/apx_sdk/examples" isTestSource="false" />
+      <sourceFolder url="file://$MODULE_DIR$/apx_sdk/src" isTestSource="false" />
+      <sourceFolder url="file://$MODULE_DIR$/mitra/src" isTestSource="false" />
+      <sourceFolder url="file://$MODULE_DIR$/mitra_activitypub/src" isTestSource="false" />
+      <sourceFolder url="file://$MODULE_DIR$/mitra_adapters/src" isTestSource="false" />
+      <sourceFolder url="file://$MODULE_DIR$/mitra_api/src" isTestSource="false" />
+      <sourceFolder url="file://$MODULE_DIR$/mitra_cli/src" isTestSource="false" />
+      <sourceFolder url="file://$MODULE_DIR$/mitra_config/src" isTestSource="false" />
+      <sourceFolder url="file://$MODULE_DIR$/mitra_models/src" isTestSource="false" />
+      <sourceFolder url="file://$MODULE_DIR$/mitra_services/src" isTestSource="false" />
+      <sourceFolder url="file://$MODULE_DIR$/mitra_utils/src" isTestSource="false" />
+      <sourceFolder url="file://$MODULE_DIR$/mitra_validators/src" isTestSource="false" />
+      <sourceFolder url="file://$MODULE_DIR$/mitra_workers/src" isTestSource="false" />
+      <excludeFolder url="file://$MODULE_DIR$/target" />
+    </content>
+    <orderEntry type="inheritedJdk" />
+    <orderEntry type="sourceFolder" forTests="false" />
+  </component>
+</module>
