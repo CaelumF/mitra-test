@@ -423,6 +423,23 @@ pub async fn get_profile_by_acct(
     Ok(profile)
 }
 
+pub async fn get_profile_by_alias(
+    db_client: &impl DatabaseClient,
+    alias: &str,
+) -> Result<DbActorProfile, DatabaseError> {
+    let maybe_row = db_client.query_opt(
+        "
+        SELECT actor_profile
+        FROM actor_profile
+        WHERE actor_profile.aliases @> $1::jsonb
+        ",
+        &[&serde_json::json!([{"id": alias}])],
+    ).await?;
+    let row = maybe_row.ok_or(DatabaseError::NotFound("profile"))?;
+    let profile = DbActorProfile::try_from(&row)?;
+    Ok(profile)
+}
+
 pub enum ProfileOrder {
     Active,
     Username,

@@ -14,6 +14,7 @@ use apx_sdk::{
     addresses::WebfingerAddress,
     agent::FederationAgent,
     authentication::verify_portable_object,
+    core::crypto::rsa::rsa_secret_key_to_pkcs8_pem,
     deserialization::{deserialize_into_object_id_opt, object_to_id},
     fetch::{
         fetch_json,
@@ -51,19 +52,23 @@ use mitra_models::{
     posts::types::PostDetailed,
     profiles::queries::{
         get_profile_by_acct,
+        get_profile_by_alias,
         get_remote_profile_by_actor_id,
+        update_profile,
     },
-    profiles::types::{DbActor, DbActorProfile},
+    profiles::types::{DbActor, DbActorProfile, ProfileUpdateData},
     users::queries::{
         create_portable_user,
+        create_user,
         get_portable_user_by_actor_id,
         get_user_by_id,
         get_user_by_name,
         is_valid_invite_code,
     },
-    users::types::{PortableUser, PortableUserData, User},
+    users::types::{PortableUser, PortableUserData, Role, User, UserCreateData},
 };
 use mitra_services::media::MediaStorage;
+use mitra_utils::passwords::hash_password;
 use mitra_validators::{
     errors::ValidationError,
 };
@@ -162,6 +167,8 @@ pub struct ApClient {
     pub limits: Limits,
     pub media_storage: MediaStorage,
     pub as_user: Option<User>,
+    pub no_fetch: bool,
+    pub force_local: bool,
 }
 
 impl ApClient {
@@ -175,6 +182,8 @@ impl ApClient {
             limits: config.limits.clone(),
             media_storage: MediaStorage::new(config),
             as_user: None,
+            no_fetch: false,
+            force_local: false,
         };
         Ok(ap_client)
     }
@@ -198,12 +207,17 @@ impl ApClient {
         &self,
         object_id: &str,
     ) -> Result<T, HandlerError> {
-        let agent = self.agent();
-        let object_json = fetch_object(
-            &agent,
-            object_id,
-            FetchObjectOptions::default(),
-        ).await?;
+        let object_json = if std::path::Path::new(object_id).exists() {
+            let content = std::fs::read_to_string(object_id)?;
+            serde_json::from_str(&content)?
+        } else {
+            let agent = self.agent();
+            fetch_object(
+                &agent,
+                object_id,
+                FetchObjectOptions::default(),
+            ).await?
+        };
         let object_id = get_object_id(&object_json)?;
         if is_local_origin(&self.instance, object_id) {
             return Err(HandlerError::LocalObject);
@@ -217,16 +231,18 @@ impl ApClient {
         &self,
         object_id: &str,
     ) -> Result<T, HandlerError> {
-        let hostname = HttpUri::parse(object_id)
-            .map_err(ValidationError)?
-            .hostname();
-        if self.filter.is_action_required(
-            hostname.as_str(),
-            FilterAction::Reject,
-        ) {
-            let error_message = format!("request blocked: {}", object_id);
-            return Err(HandlerError::Filtered(error_message));
-        };
+        if !std::path::Path::new(object_id).exists() {
+            let hostname = HttpUri::parse(object_id)
+                .map_err(ValidationError)?
+                .hostname();
+            if self.filter.is_action_required(
+                hostname.as_str(),
+                FilterAction::Reject,
+            ) {
+                let error_message = format!("request blocked: {}", object_id);
+                return Err(HandlerError::Filtered(error_message));
+            };
+        }
         self._fetch_object(object_id).await
     }
 }
@@ -277,6 +293,39 @@ pub async fn import_profile(
     actor: JsonValue,
 ) -> Result<DbActorProfile, HandlerError> {
     let actor: Actor = serde_json::from_value(actor)?;
+    if ap_client.force_local {
+        let db_client = &mut **get_database_client(db_pool).await?;
+        if let Ok(profile) = get_profile_by_alias(db_client, actor.id()).await {
+            return Ok(profile);
+        };
+        let rsa_private_key = generate_rsa_key()
+            .map_err(|e| HandlerError::ValidationError(e.to_string()))?;
+        let rsa_private_key_pem = rsa_secret_key_to_pkcs8_pem(&rsa_private_key)
+            .map_err(|e| HandlerError::ValidationError(e.to_string()))?;
+        let ed25519_private_key = generate_ed25519_key();
+
+        let password = uuid::Uuid::new_v4().to_string();
+        let password_digest = Some(hash_password(&password)
+            .map_err(|e| HandlerError::ValidationError(e.to_string()))?);
+
+        let user_data = UserCreateData {
+            username: actor.preferred_username().to_owned(),
+            password_digest: password_digest,
+            login_address_ethereum: None,
+            login_address_monero: None,
+            rsa_secret_key: rsa_private_key_pem,
+            ed25519_secret_key: ed25519_private_key,
+            invite_code: None,
+            role: Role::NormalUser,
+        };
+        let user = create_user(db_client, user_data).await?;
+        let mut update_data = ProfileUpdateData::from(&user.profile);
+        update_data.display_name = actor.name().map(String::from);
+        update_data.bio = actor.summary().map(String::from);
+        update_data.aliases = vec![actor.id().to_owned()];
+        let (profile, _) = update_profile(db_client, user.profile.id, update_data).await?;
+        return Ok(profile);
+    }
     if actor.is_local(ap_client.instance.uri().origin())? {
         return Err(HandlerError::LocalObject);
     };

@@ -4,6 +4,7 @@ use crate::database::{DatabaseClient, DatabaseError};
 
 use super::queries::{
     get_profile_by_acct,
+    get_profile_by_alias,
     get_profile_by_id,
     get_remote_profile_by_actor_id,
     search_profiles_by_did_only,
@@ -14,14 +15,31 @@ pub async fn get_profile_by_id_or_acct(
     db_client: &impl DatabaseClient,
     profile_id_or_acct: &str,
 ) -> Result<DbActorProfile, DatabaseError> {
-    // Only remote profiles can have usernames that are valid UUIDs
     if let Ok(profile_id) = Uuid::parse_str(profile_id_or_acct) {
-        let profile = get_profile_by_id(db_client, profile_id).await?;
-        Ok(profile)
-    } else {
-        let profile = get_profile_by_acct(db_client, profile_id_or_acct).await?;
-        Ok(profile)
+        if let Ok(profile) = get_profile_by_id(db_client, profile_id).await {
+            return Ok(profile);
+        }
     }
+    if let Ok(profile) = get_profile_by_acct(db_client, profile_id_or_acct).await {
+        return Ok(profile);
+    }
+    if profile_id_or_acct.starts_with("http") {
+        if let Ok(profile) = get_remote_profile_by_actor_id(db_client, profile_id_or_acct).await {
+            return Ok(profile);
+        }
+        if let Ok(profile) = get_profile_by_alias(db_client, profile_id_or_acct).await {
+            return Ok(profile);
+        }
+    }
+    // Fallback to searching by username
+    let maybe_row = db_client.query_opt(
+        "SELECT actor_profile FROM actor_profile WHERE username = $1",
+        &[&profile_id_or_acct],
+    ).await?;
+    if let Some(row) = maybe_row {
+        return Ok(DbActorProfile::try_from(&row)?);
+    }
+    Err(DatabaseError::NotFound("profile"))
 }
 
 pub async fn find_declared_aliases(

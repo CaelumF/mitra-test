@@ -48,8 +48,10 @@ use mitra_models::{
         },
         types::{PostContext, PostCreateData, Visibility},
     },
-    profiles::types::Origin::Local,
-    users::helpers::get_user_by_id_or_name,
+    profiles::{
+        helpers::get_profile_by_id_or_acct,
+        types::Origin,
+    },
 };
 use mitra_services::media::{MediaServer, MediaStorage};
 use mitra_utils::{
@@ -97,8 +99,9 @@ impl CreatePost {
         config: &Config,
         db_pool: &DatabaseConnectionPool,
     ) -> Result<(), Error> {
-        let author = get_user_by_id_or_name(
-            db_client_await!(db_pool),
+        let db_client = db_client_await!(db_pool);
+        let author = get_profile_by_id_or_acct(
+            db_client,
             &self.author,
         ).await?;
         let post_id = self.id.unwrap_or_else(|| {
@@ -161,7 +164,12 @@ impl CreatePost {
             created_at: self.created_at,
         };
         validate_post_create_data(&post_data)?;
-        check_post_limits(&config.limits.posts, &post_data.attachments, Local)?;
+        let origin = if author.is_local() {
+            Origin::Local
+        } else {
+            Origin::Remote
+        };
+        check_post_limits(&config.limits.posts, &post_data.attachments, origin)?;
         let db_client = &mut **get_database_client(db_pool).await?;
         let post = create_post(db_client, author.id, post_data).await?;
         println!("post created: {}", post.id);
@@ -184,7 +192,7 @@ impl ImportPosts {
         config: &Config,
         db_pool: &DatabaseConnectionPool,
     ) -> Result<(), Error> {
-        let author = get_user_by_id_or_name(
+        let author = get_profile_by_id_or_acct(
             db_client_await!(db_pool),
             &self.author,
         ).await?;
@@ -264,7 +272,7 @@ impl ExportPosts {
     ) -> Result<(), Error> {
         let db_client = &**get_database_client(db_pool).await?;
         let instance = config.instance();
-        let author = get_user_by_id_or_name(
+        let author = get_profile_by_id_or_acct(
             db_client,
             &self.author,
         ).await?;
@@ -292,7 +300,7 @@ impl ExportPosts {
         }).collect();
         let actor_id = local_actor_id(
             instance.uri_str(),
-            &author.profile.username,
+            &author.username,
         );
         let collection_id = LocalActorCollection::Outbox.of(&actor_id);
         let collection = OrderedCollection::new_with_items(

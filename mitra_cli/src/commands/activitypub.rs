@@ -50,6 +50,12 @@ pub struct ImportObject {
     /// Expected core object type
     #[arg(long, default_value = "any")]
     object_type: String,
+    /// Do not fetch external resources (images, emojis, tags, etc.)
+    #[arg(long)]
+    no_fetch: bool,
+    /// Create a local user instead of a remote profile (only for actors)
+    #[arg(long)]
+    local: bool,
     /// Verify FEP-8b32 proof after fetching?
     #[arg(long)]
     verify_proof: bool,
@@ -80,6 +86,8 @@ impl ImportObject {
         };
         let mut ap_client = ApClient::new_with_pool(config, db_pool).await?;
         ap_client.as_user = maybe_user;
+        ap_client.no_fetch = self.no_fetch;
+        ap_client.force_local = self.local;
         if let Some(limit) = self.fetcher_recursion_limit {
             ap_client.instance.federation.fetcher_recursion_limit = limit;
         };

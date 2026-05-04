@@ -122,6 +122,18 @@ impl Actor {
         &self.inner.id
     }
 
+    pub fn preferred_username(&self) -> &str {
+        &self.inner.preferred_username
+    }
+
+    pub fn name(&self) -> Option<&str> {
+        self.inner.name.as_deref()
+    }
+
+    pub fn summary(&self) -> Option<&str> {
+        self.inner.summary.as_deref()
+    }
+
     pub fn is_local(&self, local_origin: Origin) -> Result<bool, ValidationError> {
         let canonical_actor_id = CanonicalUri::parse(self.id())
             .map_err(|_| ValidationError("invalid actor ID"))?;
@@ -347,6 +359,9 @@ async fn fetch_actor_image(
     moderation_domain: &Hostname,
     actor_image: &Option<ActorImage>,
 ) -> Result<ActorImageResult, MediaStorageError> {
+    if ap_client.no_fetch {
+        return Ok(ActorImageResult::None);
+    };
     let media_limits = &ap_client.limits.media;
     let is_filter_enabled = ap_client.filter.is_action_required(
         moderation_domain.as_str(),
@@ -545,6 +560,9 @@ async fn fetch_proposals(
     ap_client: &ApClient,
     proposals: Vec<String>,
 ) -> Vec<PaymentOption> {
+    if ap_client.no_fetch {
+        return vec![];
+    };
     let mut payment_options = vec![];
     for proposal_id in proposals {
         // TODO: FEP-EF61: 'ap' URIs are not supported
@@ -606,6 +624,9 @@ async fn parse_tags(
     moderation_domain: &Hostname,
     actor: &ValidatedActor,
 ) -> Result<Vec<Uuid>, HandlerError> {
+    if ap_client.no_fetch {
+        return Ok(vec![]);
+    };
     let mut emojis = vec![];
     for tag_value in actor.tag.clone() {
         let tag_type = tag_value["type"].as_str().unwrap_or(HASHTAG);
